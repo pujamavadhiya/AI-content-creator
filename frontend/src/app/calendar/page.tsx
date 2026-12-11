@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Calendar as CalendarIcon, Plus, Filter, Trash2, Clock, CheckCircle2 } from 'lucide-react';
+import Link from 'next/link';
+import { Calendar as CalendarIcon, Plus, Filter, Trash2, Clock, CheckCircle2, Edit3 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { apiClient } from '@/lib/api';
 import { CalendarEvent, GeneratedContent } from '@/types';
@@ -12,6 +13,7 @@ export default function ContentCalendarPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [contents, setContents] = useState<GeneratedContent[]>([]);
   const [scheduleModal, setScheduleModal] = useState(false);
+  const [activePlatformFilter, setActivePlatformFilter] = useState('All');
   const [selectedContentId, setSelectedContentId] = useState('');
   const [scheduledDate, setScheduledDate] = useState('2026-11-15T10:00');
   const [platform, setPlatform] = useState('Blog');
@@ -88,11 +90,11 @@ export default function ContentCalendarPage() {
       {/* Filter Bar */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
         {['All', 'Blog', 'LinkedIn', 'Instagram', 'Twitter', 'Facebook'].map((p) => {
-          const isSelected = (p === 'All' && !platformFilter) || platformFilter === p;
+          const isSelected = activePlatformFilter === p;
           return (
             <button
               key={p}
-              onClick={() => setPlatformFilter(p === 'All' ? '' : p)}
+              onClick={() => setActivePlatformFilter(p)}
               className={isSelected ? 'btn-primary' : 'btn-ghost'}
               style={{ padding: '6px 14px', fontSize: '0.8rem' }}
             >
@@ -117,7 +119,12 @@ export default function ContentCalendarPage() {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {events.map((evt) => {
+            {events
+              .filter((evt) =>
+                activePlatformFilter === 'All' ||
+                (evt.platform || '').toLowerCase().includes(activePlatformFilter.toLowerCase())
+              )
+              .map((evt) => {
               const d = new Date(evt.scheduled_date);
               const formattedDate = d.toLocaleDateString('en-US', {
                 weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
@@ -148,9 +155,23 @@ export default function ContentCalendarPage() {
                     </div>
                   </div>
 
-                  <button onClick={() => handleDelete(evt.id)} className="btn-ghost" style={{ color: '#ef4444' }} title="Remove">
-                    <Trash2 size={16} />
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Link
+                      href={
+                        ['blog', 'article', 'web'].includes((evt.platform || '').toLowerCase())
+                          ? `/writer?id=${evt.content_id}`
+                          : `/social?id=${evt.content_id}`
+                      }
+                      className="btn-secondary"
+                      style={{ padding: '5px 12px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                    >
+                      <Edit3 size={13} />
+                      <span>Edit</span>
+                    </Link>
+                    <button onClick={() => handleDelete(evt.id)} className="btn-ghost" style={{ color: '#ef4444' }} title="Remove">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </div>
               );
             })}
