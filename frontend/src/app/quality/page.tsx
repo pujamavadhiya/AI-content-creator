@@ -29,7 +29,7 @@ function QualityStudioContent() {
       try {
         const list = await apiClient.getContentList();
         setContents(list);
-        if (!selectedContentId && list.length > 0) {
+        if (list.length > 0 && (!selectedContentId || !list.some((c) => c.id === selectedContentId))) {
           setSelectedContentId(list[0].id);
         }
       } catch (e) {}

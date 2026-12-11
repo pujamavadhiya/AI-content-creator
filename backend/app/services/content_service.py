@@ -179,25 +179,52 @@ class ContentService:
         target_audience = "Social Community"
         cta_style = "Engage in comments"
         topic_title = data.topic_title or "Industry Innovation"
+        ref_context = None
 
-        if data.brand_id:
-            b_stmt = select(Brand).where(Brand.id == data.brand_id, Brand.organization_id == org_id)
-            b_res = await db.execute(b_stmt)
-            brand = b_res.scalar_one_or_none()
-            if brand:
-                brand_voice = brand.brand_voice
-                target_audience = brand.target_audience or target_audience
-                cta_style = brand.preferred_cta_style
+        social_client_id = getattr(data, "social_client_id", None)
+        if social_client_id:
+            import sqlite3
+            conn = sqlite3.connect("data/app.db")
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT * FROM social_clients WHERE id = ? AND organization_id = ?",
+                (social_client_id, org_id),
+            ).fetchone()
+            conn.close()
+            if row:
+                c = dict(row)
+                brand_voice = c.get("tone") or brand_voice
+                target_audience = f"{c.get('industry', '')} | Geography: {c.get('geography', '')}".strip(" |")
+                ref_context = (
+                    f"CLIENT BRIEF (USE ONLY THIS CLIENT'S DATA & RULES):\n"
+                    f"Client Name: {c.get('name', '')}\n"
+                    f"Industry: {c.get('industry', '')}\n"
+                    f"Website: {c.get('website', '')}\n"
+                    f"Geography: {c.get('geography', '')}\n"
+                    f"Tone: {c.get('tone', '')}\n"
+                    f"Restrictions / Banned Hooks: {c.get('restrictions', '')}\n"
+                    f"Posting Windows: {c.get('posting_windows', '')}\n"
+                    f"Uploaded Briefs & Notes:\n{c.get('notes', '')}"
+                )
+        else:
+            if data.brand_id:
+                b_stmt = select(Brand).where(Brand.id == data.brand_id, Brand.organization_id == org_id)
+                b_res = await db.execute(b_stmt)
+                brand = b_res.scalar_one_or_none()
+                if brand:
+                    brand_voice = brand.brand_voice
+                    target_audience = brand.target_audience or target_audience
+                    cta_style = brand.preferred_cta_style
 
-        # RAG Context
-        rag_res = await retrieve_context(
-            query=f"{topic_title} key facts",
-            org_id=org_id,
-            collection_id=data.collection_id,
-            ai_provider=ai_provider,
-            top_k=3
-        )
-        ref_context = rag_res["context_text"] if rag_res["has_context"] else None
+            # RAG Context (only when no isolated Social Client is selected)
+            rag_res = await retrieve_context(
+                query=f"{topic_title} key facts",
+                org_id=org_id,
+                collection_id=data.collection_id,
+                ai_provider=ai_provider,
+                top_k=3
+            )
+            ref_context = rag_res["context_text"] if rag_res["has_context"] else None
 
         platform_lower = data.platform.lower()
         metadata: Dict[str, Any] = {}

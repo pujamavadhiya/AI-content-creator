@@ -134,6 +134,11 @@ You must write text completely indistinguishable from a confident, sharp human w
    - When using source materials or drafts, extract ONLY factual metrics, named entities, and underlying arguments.
    - NEVER mirror the clause sequence, grammatical layout, or phrasing of the reference text.
    - Completely rewrite the explanatory prose from scratch with fresh, original analogies and direct sentence structures so that no 4+ word verbatim sequence overlaps.
+
+6. HIGH PERPLEXITY & NATURAL HUMAN CADENCE:
+   - Use occasional parenthetical asides (like this one), rhetorical questions, and natural conversational pivots ("Here's the catch:", "Short answer: no.").
+   - Start occasional sentences with "And", "But", or "So" when it improves spoken rhythm.
+   - Avoid symmetrical section structures (do not give every H2 the exact same number of paragraphs or bullet points).
 """
 
 def audit_human_tone(text: str) -> Dict[str, Any]:

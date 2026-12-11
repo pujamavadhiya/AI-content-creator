@@ -1,0 +1,300 @@
+@use '../styles/variables' as *;
+
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  animation: fadeUp 0.25s ease-out;
+}
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ffffff 0%, #fff1f2 55%, #fce7f3 100%);
+  border: 1px solid #fecdd3;
+  border-radius: $radius-lg;
+  padding: 36px 40px;
+  color: $text-main;
+  box-shadow: 0 12px 30px -10px rgba(225, 29, 72, 0.14);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: -60px;
+    right: -40px;
+    width: 280px;
+    height: 280px;
+    background: radial-gradient(circle, rgba(225, 29, 72, 0.16) 0%, transparent 70%);
+    pointer-events: none;
+  }
+}
+
+.heroContent {
+  max-width: 660px;
+  position: relative;
+  z-index: 1;
+}
+
+.heroBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: $primary-light;
+  color: $primary-dark;
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  padding: 4px 12px;
+  border-radius: $radius-full;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+.heroTitle {
+  font-size: 1.95rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: $text-main;
+  margin-bottom: 10px;
+}
+
+.heroSubtitle {
+  color: $text-muted;
+  font-size: 0.96rem;
+  line-height: 1.6;
+}
+
+.heroActions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  z-index: 1;
+}
+
+.onboardingCard {
+  background: $bg-surface;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  padding: 18px 22px;
+  box-shadow: $shadow-sm;
+}
+
+.onboardingHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.onboardingTitle {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: $text-main;
+}
+
+.onboardingProgress {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: $primary;
+  background: $primary-light;
+  padding: 3px 10px;
+  border-radius: $radius-full;
+}
+
+.stepsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.stepItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: $radius-sm;
+  border: 1px solid $border-color;
+  background: $bg-body;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: $primary;
+    background: $primary-light;
+    transform: translateY(-1px);
+  }
+
+  &.stepDone {
+    background: $success-light;
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.statCard {
+  background: $bg-surface;
+  padding: 20px 22px;
+  border-radius: $radius-md;
+  border: 1px solid $border-color;
+  box-shadow: $shadow-sm;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  display: block;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: $shadow-md;
+    border-color: $primary;
+  }
+}
+
+.statTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.statLabel {
+  color: $text-muted;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.statValue {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: $text-main;
+  line-height: 1.1;
+}
+
+.statMeta {
+  font-size: 0.78rem;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sectionHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sectionTitle {
+  font-size: 1.1rem;
+
+  font-weight: 700;
+  color: $text-main;
+}
+
+.filterTabs {
+  display: inline-flex;
+  gap: 6px;
+  background: $bg-subtle;
+  padding: 4px;
+  border-radius: $radius-sm;
+}
+
+.filterTab {
+  border: none;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: $text-muted;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &.activeTab {
+    background: $bg-surface;
+    color: $text-main;
+    box-shadow: $shadow-sm;
+  }
+}
+
+.workflowsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+}
+
+.workflowCard {
+  background: $bg-surface;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  padding: 22px;
+  box-shadow: $shadow-sm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: $shadow-md;
+    border-color: $primary;
+  }
+}
+
+.workflowIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.workflowTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: $text-main;
+  margin-bottom: 6px;
+}
+
+.workflowDesc {
+  font-size: 0.85rem;
+  color: $text-muted;
+  line-height: 1.5;
+}
+
+.workflowLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: $primary;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

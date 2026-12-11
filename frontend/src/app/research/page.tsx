@@ -290,9 +290,13 @@ export default function ResearchWorkflowPage() {
                   value={activeBrand?.id || ''}
                   onChange={(e) => setActiveBrand(brands.find((b) => b.id === e.target.value) || null)}
                 >
-                  {brands.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name} ({b.industry})</option>
-                  ))}
+                  {brands.length === 0 ? (
+                    <option value="">No Brands Created (Create in Brand Profiles)</option>
+                  ) : (
+                    brands.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name} ({b.industry})</option>
+                    ))
+                  )}
                 </select>
                 {activeBrand && (
                   <div style={{ fontSize: '0.8rem', color: '#64748b', lineHeight: 1.5 }}>

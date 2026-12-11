@@ -17,7 +17,13 @@ export default function ContentLibraryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [platformFilter, setPlatformFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [categoryTab, setCategoryTab] = useState<'all' | 'blogs' | 'social'>('all');
   const [loading, setLoading] = useState(true);
+
+  const isSocialContent = (c: GeneratedContent) => {
+    const p = (c.platform || '').toLowerCase();
+    return c.content_type === 'social' || !['blog', 'article', 'web', ''].includes(p);
+  };
 
   const fetchContents = async () => {
     setLoading(true);
@@ -45,10 +51,15 @@ export default function ContentLibraryPage() {
     }
   };
 
-  const filteredContents = contents.filter((c) =>
-    c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.body.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredContents = contents.filter((c) => {
+    const matchesSearch =
+      c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.body.toLowerCase().includes(searchQuery.toLowerCase());
+    if (!matchesSearch) return false;
+    if (categoryTab === 'blogs') return !isSocialContent(c);
+    if (categoryTab === 'social') return isSocialContent(c);
+    return true;
+  });
 
   return (
     <div>
@@ -126,6 +137,34 @@ export default function ContentLibraryPage() {
         </div>
       </div>
 
+      {/* Category Tabs (Blogs vs Social Media) */}
+      <div style={{ display: 'inline-flex', gap: 6, background: '#f1f5f9', padding: 4, borderRadius: 8, marginBottom: 16 }}>
+        {([
+          { id: 'all', label: 'All Content' },
+          { id: 'blogs', label: 'Blogs & Articles' },
+          { id: 'social', label: 'Social Media Posts' },
+        ] as const).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setCategoryTab(tab.id)}
+            style={{
+              border: 'none',
+              padding: '6px 14px',
+              borderRadius: 6,
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              background: categoryTab === tab.id ? '#ffffff' : 'transparent',
+              color: categoryTab === tab.id ? '#0f172a' : '#64748b',
+              boxShadow: categoryTab === tab.id ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Content Table */}
       <div style={{ background: 'white', borderRadius: 16, border: '1px solid #e2e8f0', padding: 24, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
         {filteredContents.length === 0 ? (
@@ -196,7 +235,7 @@ export default function ContentLibraryPage() {
                   <td style={{ padding: '14px 16px', textAlign: 'right' }}>
                     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                       <Link
-                        href={`/writer?id=${c.id}`}
+                        href={isSocialContent(c) ? `/social?id=${c.id}` : `/writer?id=${c.id}`}
                         className="btn-secondary"
                         style={{ padding: '4px 10px', fontSize: '0.75rem' }}
                       >

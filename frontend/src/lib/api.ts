@@ -207,7 +207,7 @@ export const apiClient = {
     return res.data;
   },
 
-  generateSocial: async (payload: { topic_title?: string; platform: string; format_type: string; brand_id?: string; collection_id?: string; provider?: string }): Promise<GeneratedContent> => {
+  generateSocial: async (payload: { topic_title?: string; platform: string; format_type: string; brand_id?: string; collection_id?: string; provider?: string; social_client_id?: string }): Promise<GeneratedContent> => {
     const res = await api.post('/api/content/generate-social', payload);
     return res.data;
   },
@@ -252,7 +252,7 @@ export const apiClient = {
     return res.data;
   },
 
-  generateMultiPlatform: async (payload: { topic_title: string; platforms: string[]; brand_id?: string; collection_id?: string; provider?: string }): Promise<GeneratedContent[]> => {
+  generateMultiPlatform: async (payload: { topic_title: string; platforms: string[]; brand_id?: string; collection_id?: string; provider?: string; social_client_id?: string }): Promise<GeneratedContent[]> => {
     const res = await api.post('/api/content/generate-multiple', payload);
     return res.data;
   },

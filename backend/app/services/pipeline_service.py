@@ -486,6 +486,54 @@ class PipelineService:
         ctx["word_count"] = max(int(ctx.get("word_count", 1800)), 1200)
         mode_clean = mode.lower().strip() if mode else "blog"
 
+        source_structure_block = ""
+        source_url = (ctx.get("source_url") or "").strip()
+        if source_url:
+            try:
+                import httpx
+                from bs4 import BeautifulSoup
+                async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                    resp = await client.get(source_url, headers={"User-Agent": "Mozilla/5.0"})
+                    if resp.status_code < 400:
+                        soup = BeautifulSoup(resp.text, "html.parser")
+                        headings = []
+                        for tag in soup.find_all(["h1", "h2", "h3"]):
+                            txt = tag.get_text(" ", strip=True)
+                            if txt and len(txt) > 2:
+                                headings.append(f"{tag.name.upper()}: {txt}")
+                        if headings:
+                            source_structure_block = (
+                                f"\n\nSOURCE URL STRUCTURE TO FOLLOW ({source_url}):\n"
+                                + "\n".join(headings[:20])
+                                + "\nFollow a similar logical flow and section structure, rewritten originally with zero plagiarism."
+                            )
+            except Exception:
+                source_structure_block = f"\n\nSOURCE URL REFERENCE: {source_url}"
+
+        source_doc_text = (ctx.get("source_doc_text") or "").strip()
+        if source_doc_text:
+            source_structure_block += (
+                f"\n\nSOURCE DOCUMENT CONTENT/STRUCTURE (PDF/DOC):\n"
+                f"{source_doc_text[:4000]}\n"
+                "Analyze this source document and mirror its logical structure and key insights originally with zero plagiarism."
+            )
+
+        ref_links = (ctx.get("reference_links") or "").strip()
+        ref_links_block = ""
+        if ref_links:
+            ref_links_block = (
+                f"\n\nMANDATORY REFERENCE LINKS TO ANALYZE & CITE:\n{ref_links}\n"
+                "Analyze these reference links, weave their insights naturally into the body, and cite them in the References section at the end."
+            )
+
+        comp_kw = (ctx.get("compulsory_keywords") or "").strip()
+        first_para_kw_block = ""
+        if comp_kw:
+            first_para_kw_block = (
+                f"\n\nMANDATORY FULL-ARTICLE KEYWORD DISTRIBUTION RULE:\n"
+                f"Every compulsory keyword ({comp_kw}) MUST be naturally woven throughout the ENTIRE outline, draft, and final blog/article (distributed across headings, body sections, and takeaways — not crammed into a single paragraph)."
+            )
+
         if mode_clean == "article":
             ctx["content_type"] = "Thought Leadership In-Depth Technical Article"
             expansion_prompt = (
@@ -504,6 +552,9 @@ class PipelineService:
                 f"6. Author byline and credibility block: Written by {ctx.get('author_name', 'Ashok Rathod')}, {ctx.get('author_credential', 'Senior Software Architect & Content Intelligence Engineer')}.\n"
                 f"7. Strictly follow Section A shared rules: sharp authoritative voice, plain words over jargon, contractions by default (don't, can't, it's), zero banned AI clichés, and cited sources.\n\n"
                 f"INPUT DRAFT/OUTLINE TO TRANSFORM:\n{draft}"
+                f"{first_para_kw_block}"
+                f"{source_structure_block}"
+                f"{ref_links_block}"
             )
         else:
             ctx["content_type"] = "SEO-Driven High-Impact Web Blog Post"
@@ -523,6 +574,9 @@ class PipelineService:
                 f"6. Author byline and credibility block: Written by {ctx.get('author_name', 'Ashok Rathod')}, {ctx.get('author_credential', 'Senior Software Architect & Content Intelligence Engineer')}.\n"
                 f"7. Strictly follow Section A shared rules: conversational peer tone, use contractions, zero banned AI clichés, and specific numbers.\n\n"
                 f"INPUT DRAFT/OUTLINE TO TRANSFORM:\n{draft}"
+                f"{first_para_kw_block}"
+                f"{source_structure_block}"
+                f"{ref_links_block}"
             )
 
         # Compulsory Keywords Injection into Expansion Prompt

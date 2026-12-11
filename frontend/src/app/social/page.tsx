@@ -7,11 +7,13 @@ import {
   Share2, Linkedin, Instagram, Facebook, Twitter,
   Sparkles, Copy, Check, Save, Download, Layers, ShieldCheck,
   MessageSquare, Send, RotateCcw, History, Bot, User, Wand2,
-  RefreshCw, CheckCircle, ArrowRight
+  RefreshCw, CheckCircle, ArrowRight, Edit2, Calendar, X
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { apiClient } from '@/lib/api';
 import { GeneratedContent } from '@/types';
+import { SocialClientBar, SocialClient, SocialClientPost } from '@/components/SocialClientBar';
+import axios from 'axios';
 
 interface ChatTurn {
   id: string;
@@ -37,6 +39,8 @@ const QUICK_INSTRUCTION_PILLS = [
 function SocialStudioContent() {
   const searchParams = useSearchParams();
   const initialTopic = searchParams.get('topicTitle') || searchParams.get('topic') || 'Why Reference-Driven AI Dominates Generic LLMs';
+  const contentIdParam = searchParams.get('id');
+  const clientIdParam = searchParams.get('clientId');
 
   const { activeBrand, activeCollection, showToast } = useApp();
 
@@ -49,6 +53,99 @@ function SocialStudioContent() {
   // Output states
   const [generatedContent, setGeneratedContent] = useState<GeneratedContent | null>(null);
   const [multiResults, setMultiResults] = useState<GeneratedContent[]>([]);
+  const [activeClient, setActiveClient] = useState<SocialClient | null>(null);
+  const [clientRefresh, setClientRefresh] = useState(0);
+  const [isEditingPost, setIsEditingPost] = useState(false);
+  const [editedPostBody, setEditedPostBody] = useState('');
+  const [savingPostEdit, setSavingPostEdit] = useState(false);
+  const [calendarModalOpen, setCalendarModalOpen] = useState(false);
+  const [scheduleDateTime, setScheduleDateTime] = useState(() => new Date().toISOString().slice(0, 16));
+  const [schedulePlatform, setSchedulePlatform] = useState('linkedin');
+  const [scheduleNotes, setScheduleNotes] = useState('');
+  const [schedulingPost, setSchedulingPost] = useState(false);
+  const [captionsData, setCaptionsData] = useState<Record<string, string> | null>(null);
+  const [generatingCaptions, setGeneratingCaptions] = useState(false);
+
+  const handleGenerateCaptions = async () => {
+    if (!generatedContent?.body) return;
+    setGeneratingCaptions(true);
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('sevencore_token') : '';
+      const res = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/api/social-clients/generate-captions`,
+        {
+          content: generatedContent.body,
+          topic: topicTitle,
+          social_client_id: activeClient?.id,
+          provider: chatProvider,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setCaptionsData(res.data);
+      showToast('Multi-platform captions generated!', 'success');
+    } catch {
+      showToast('Failed to generate captions', 'error');
+    } finally {
+      setGeneratingCaptions(false);
+    }
+  };
+
+  const handleSavePostEdit = async () => {
+    if (!generatedContent) return;
+    setSavingPostEdit(true);
+    try {
+      const updated = await apiClient.updateContent(generatedContent.id, { body: editedPostBody });
+      setGeneratedContent((prev) =>
+        prev
+          ? {
+              ...prev,
+              body: updated.body ?? editedPostBody,
+              word_count: editedPostBody.trim().split(/\s+/).length,
+              character_count: editedPostBody.length,
+            }
+          : null
+      );
+      setIsEditingPost(false);
+      showToast('Post updated and saved!', 'success');
+    } catch {
+      showToast('Failed to save edited post', 'error');
+    } finally {
+      setSavingPostEdit(false);
+    }
+  };
+
+  const handleAddToCalendar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!generatedContent) return;
+    setSchedulingPost(true);
+    try {
+      await apiClient.scheduleCalendar({
+        content_id: generatedContent.id,
+        scheduled_date: new Date(scheduleDateTime).toISOString(),
+        platform: schedulePlatform,
+        notes: scheduleNotes || (activeClient ? `Client: ${activeClient.name}` : undefined),
+      });
+      setCalendarModalOpen(false);
+      showToast('Added to Content Calendar!', 'success');
+    } catch {
+      showToast('Failed to add to Content Calendar', 'error');
+    } finally {
+      setSchedulingPost(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!contentIdParam) return;
+    apiClient.getContent(contentIdParam).then((item) => {
+      setGeneratedContent(item);
+      setTopicTitle(item.title || '');
+      const plat = (item.platform || '').toLowerCase();
+      if (plat.includes('instagram')) setActivePlatform('instagram');
+      else if (plat.includes('facebook')) setActivePlatform('facebook');
+      else if (plat.includes('twitter') || plat === 'x') setActivePlatform('twitter');
+      else setActivePlatform('linkedin');
+    }).catch(() => {});
+  }, [contentIdParam]);
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -82,9 +179,10 @@ function SocialStudioContent() {
         const results = await apiClient.generateMultiPlatform({
           topic_title: topicTitle,
           platforms: ['blog', 'linkedin', 'instagram', 'facebook', 'twitter'],
-          brand_id: activeBrand?.id,
-          collection_id: activeCollection?.id,
+          brand_id: activeClient ? undefined : activeBrand?.id,
+          collection_id: activeClient ? undefined : activeCollection?.id,
           provider: chatProvider,
+          social_client_id: activeClient?.id,
         });
         setMultiResults(results);
         showToast(`Successfully generated ${results.length} multi-platform assets`, 'success');
@@ -93,11 +191,20 @@ function SocialStudioContent() {
           topic_title: topicTitle,
           platform: activePlatform,
           format_type: formatType,
-          brand_id: activeBrand?.id,
-          collection_id: activeCollection?.id,
+          brand_id: activeClient ? undefined : activeBrand?.id,
+          collection_id: activeClient ? undefined : activeCollection?.id,
           provider: chatProvider,
+          social_client_id: activeClient?.id,
         });
         setGeneratedContent(result);
+        if (activeClient?.id) {
+          const token = typeof window !== 'undefined' ? localStorage.getItem('sevencore_token') : '';
+          axios.post(
+            `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/api/social-clients/${activeClient.id}/posts`,
+            { platform: activePlatform, topic: topicTitle, content: result.body, chat_history: '[]' },
+            { headers: { Authorization: `Bearer ${token}` } }
+          ).then(() => setClientRefresh((p) => p + 1)).catch(() => {});
+        }
 
         // Initialize Chat Thread with Version 1 (Initial Generation)
         const initialTurn: ChatTurn = {
@@ -271,6 +378,30 @@ function SocialStudioContent() {
         </div>
       </div>
 
+      <SocialClientBar
+        activeClient={activeClient}
+        initialClientId={clientIdParam}
+        onSelectClient={(c) => {
+          setActiveClient(c);
+          setGeneratedContent(null);
+        }}
+        onLoadPost={(p: SocialClientPost) => {
+          setTopicTitle(p.topic);
+          setGeneratedContent({
+            id: p.id,
+            title: p.topic,
+            body: p.content,
+            platform: p.platform,
+            content_type: 'social',
+            status: 'draft',
+            word_count: p.content.split(/\s+/).length,
+            character_count: p.content.length,
+            created_at: p.created_at,
+          } as GeneratedContent);
+        }}
+        refreshTrigger={clientRefresh}
+      />
+
       {/* Platform Selector Tabs */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 24, flexWrap: 'wrap' }}>
         <button
@@ -383,7 +514,15 @@ function SocialStudioContent() {
             )}
 
             <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
-              Brand: <strong>{activeBrand?.name || 'Default Voice'}</strong> • Collection: <strong>{activeCollection?.name || 'All Sources'}</strong>
+              {activeClient ? (
+                <>
+                  Client: <strong>{activeClient.name}</strong> • Source: <strong>{activeClient.name} Brief &amp; Docs</strong>
+                </>
+              ) : (
+                <>
+                  Brand: <strong>{activeBrand?.name || 'Default Voice'}</strong> • Collection: <strong>{activeCollection?.name || 'All Sources'}</strong>
+                </>
+              )}
             </div>
 
             <button type="submit" disabled={loading} className="btn-primary" style={{ height: 42, padding: '0 28px' }}>
@@ -407,7 +546,46 @@ function SocialStudioContent() {
                 {generatedContent.word_count} words • {generatedContent.character_count} chars
               </span>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleGenerateCaptions}
+                disabled={generatingCaptions}
+                className="btn-secondary"
+                style={{ fontSize: '0.8rem', padding: '6px 14px', background: '#fff1f2', color: '#e11d48', borderColor: '#fecdd3' }}
+              >
+                <Sparkles size={14} />
+                <span>{generatingCaptions ? 'Generating Captions...' : 'Generate Captions'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditedPostBody(generatedContent.body);
+                  setIsEditingPost((p) => !p);
+                }}
+                className="btn-secondary"
+                style={{ fontSize: '0.8rem', padding: '6px 14px' }}
+              >
+                <Edit2 size={14} />
+                <span>{isEditingPost ? 'Cancel Edit' : 'Edit Post'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSchedulePlatform(generatedContent.platform || activePlatform);
+                  setScheduleNotes(
+                    activeClient
+                      ? `Client: ${activeClient.name}${activeClient.posting_windows ? ` | Window: ${activeClient.posting_windows}` : ''}`
+                      : ''
+                  );
+                  setCalendarModalOpen(true);
+                }}
+                className="btn-primary"
+                style={{ fontSize: '0.8rem', padding: '6px 14px', background: '#18181b', borderColor: '#18181b' }}
+              >
+                <Calendar size={14} />
+                <span>Add to Content Calendar</span>
+              </button>
               <button onClick={() => copyToClipboard(generatedContent.body, 'active')} className="btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 14px' }}>
                 {copiedId === 'active' ? <Check size={14} color="#10b981" /> : <Copy size={14} />}
                 <span>{copiedId === 'active' ? 'Copied' : 'Copy Active Post'}</span>
@@ -431,13 +609,103 @@ function SocialStudioContent() {
           )}
 
           {/* Active Post Body */}
-          <div style={{
-            background: '#f8fafc', padding: 22, borderRadius: 10, border: '1px solid #e2e8f0',
-            whiteSpace: 'pre-wrap', fontSize: '0.95rem', lineHeight: 1.65, color: '#1e293b',
-            fontFamily: activePlatform === 'twitter' ? 'monospace' : 'inherit'
-          }}>
-            {generatedContent.body}
-          </div>
+          {isEditingPost ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <textarea
+                rows={12}
+                value={editedPostBody}
+                onChange={(e) => setEditedPostBody(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: 16,
+                  borderRadius: 10,
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.95rem',
+                  lineHeight: 1.65,
+                  fontFamily: activePlatform === 'twitter' ? 'monospace' : 'inherit',
+                }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" onClick={() => setIsEditingPost(false)} className="btn-secondary">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePostEdit}
+                  disabled={savingPostEdit}
+                  className="btn-primary"
+                  style={{ background: '#18181b', borderColor: '#18181b' }}
+                >
+                  <Save size={14} />
+                  <span>{savingPostEdit ? 'Saving...' : 'Save Changes'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div style={{
+              background: '#f8fafc', padding: 22, borderRadius: 10, border: '1px solid #e2e8f0',
+              whiteSpace: 'pre-wrap', fontSize: '0.95rem', lineHeight: 1.65, color: '#1e293b',
+              fontFamily: activePlatform === 'twitter' ? 'monospace' : 'inherit'
+            }}>
+              {generatedContent.body}
+            </div>
+          )}
+
+          {/* Multi-Platform Captions Panel */}
+          {captionsData && (
+            <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>
+                  Platform-Optimized Captions {activeClient ? `(${activeClient.name})` : ''}
+                </h3>
+                {captionsData.recommended_posting_time && (
+                  <span style={{ fontSize: '0.78rem', fontWeight: 600, background: '#ecfdf5', color: '#047857', padding: '4px 10px', borderRadius: 9999 }}>
+                    Recommended Time: {captionsData.recommended_posting_time}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+                {[
+                  { key: 'instagram', label: 'Instagram' },
+                  { key: 'facebook', label: 'Facebook' },
+                  { key: 'linkedin', label: 'LinkedIn' },
+                  { key: 'gbp', label: 'Google Business Profile (GBP)' },
+                  { key: 'pinterest', label: 'Pinterest' },
+                  { key: 'x', label: 'X (Twitter)' },
+                  { key: 'youtube_shorts', label: 'YouTube Shorts / Reels' },
+                ].map((p) => {
+                  const raw = captionsData[p.key] as any;
+                  if (!raw) return null;
+                  const text =
+                    typeof raw === 'string'
+                      ? raw
+                      : Object.entries(raw)
+                          .map(([k, v]) => `${k.toUpperCase()}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+                          .join('\n\n');
+                  return (
+                    <div key={p.key} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>{p.label}</span>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(text, `cap-${p.key}`)}
+                          className="btn-secondary"
+                          style={{ padding: '3px 8px', fontSize: '0.72rem' }}
+                        >
+                          {copiedId === `cap-${p.key}` ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
+                          <span>{copiedId === `cap-${p.key}` ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#334155', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                        {text}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Slides Breakdown if Instagram Carousel */}
           {generatedContent.metadata_json?.slides && (
@@ -848,6 +1116,78 @@ function SocialStudioContent() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {calendarModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999,
+            padding: 16,
+          }}
+        >
+          <div style={{ width: '100%', maxWidth: 440, background: '#fff', borderRadius: 16, padding: 24, boxShadow: '0 20px 40px rgba(0,0,0,0.18)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Calendar size={18} color="#e11d48" />
+                <span>Add to Content Calendar</span>
+              </h3>
+              <button type="button" onClick={() => setCalendarModalOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+                <X size={18} color="#64748b" />
+              </button>
+            </div>
+            <form onSubmit={handleAddToCalendar} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Scheduled Date & Time</label>
+                <input
+                  required
+                  type="datetime-local"
+                  value={scheduleDateTime}
+                  onChange={(e) => setScheduleDateTime(e.target.value)}
+                  style={{ width: '100%' }}
+                />
+                {activeClient?.posting_windows && (
+                  <div style={{ fontSize: '0.74rem', color: '#e11d48', marginTop: 4 }}>
+                    Recommended for {activeClient.name}: {activeClient.posting_windows}
+                  </div>
+                )}
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Platform</label>
+                <select value={schedulePlatform} onChange={(e) => setSchedulePlatform(e.target.value)} style={{ width: '100%' }}>
+                  <option value="linkedin">LinkedIn</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="twitter">Twitter / X</option>
+                  <option value="google_business_profile">Google Business Profile (GBP)</option>
+                  <option value="pinterest">Pinterest</option>
+                  <option value="youtube_shorts">YouTube Shorts / Reels</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Notes / Campaign Tag</label>
+                <textarea
+                  rows={2}
+                  value={scheduleNotes}
+                  onChange={(e) => setScheduleNotes(e.target.value)}
+                  placeholder="Optional notes, hashtags, or client instructions"
+                  style={{ width: '100%' }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                <button type="button" onClick={() => setCalendarModalOpen(false)} className="btn-secondary">Cancel</button>
+                <button type="submit" disabled={schedulingPost} className="btn-primary" style={{ background: '#18181b', borderColor: '#18181b' }}>
+                  <Calendar size={14} />
+                  <span>{schedulingPost ? 'Scheduling...' : 'Schedule Post'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

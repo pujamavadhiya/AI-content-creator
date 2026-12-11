@@ -6,7 +6,7 @@ from pathlib import Path
 from app.config import settings
 from app.database import init_db
 from app.api.routes import (
-    auth, brands, references, research, content, calendar, models, training, analytics, pipeline
+    auth, brands, references, research, content, calendar, models, training, analytics, pipeline, social_clients
 )
 
 @asynccontextmanager
@@ -52,6 +52,7 @@ app.include_router(models.router)
 app.include_router(training.router)
 app.include_router(analytics.router)
 app.include_router(pipeline.router)
+app.include_router(social_clients.router)
 
 @app.get("/health", tags=["Health"])
 async def health_check():

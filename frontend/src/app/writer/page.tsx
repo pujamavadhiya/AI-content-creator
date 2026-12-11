@@ -7,11 +7,14 @@ import {
   PenTool, Sparkles, Download, CheckCircle2, ShieldCheck,
   FileText, Wand2, RefreshCw, Undo, Save, ExternalLink, AlertTriangle,
   BookOpen, Award, Image as ImageIcon, ChevronDown, ChevronUp, CheckCheck,
-  Maximize2, Copy, Check, Tag
+  Maximize2, Copy, Check, Tag, History, Plus, Upload, ListOrdered
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { apiClient } from '@/lib/api';
 import { GeneratedContent, ContentOutline, HumanToneAuditResult } from '@/types';
+import { ContentQualityMeter } from '@/components/ContentQualityMeter';
+import ReactMarkdown from 'react-markdown';
+import axios from 'axios';
 import styles from './page.module.scss';
 
 function BlogWriterContent() {
@@ -21,7 +24,179 @@ function BlogWriterContent() {
   const topicParam = searchParams.get('topic') || searchParams.get('topic_title');
   const keywordsParam = searchParams.get('keywords') || searchParams.get('compulsory_keywords');
 
-  const { activeBrand, activeCollection, showToast } = useApp();
+  const { activeBrand, brands, setActiveBrand, collections, activeCollection, setActiveCollection, showToast } = useApp();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [savedArticles, setSavedArticles] = useState<GeneratedContent[]>([]);
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [referenceLinks, setReferenceLinks] = useState('');
+  const [authorName, setAuthorName] = useState('');
+  const [authorDesignation, setAuthorDesignation] = useState('');
+  const [sourceDocName, setSourceDocName] = useState('');
+  const [sourceDocText, setSourceDocText] = useState('');
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [generatingTitle, setGeneratingTitle] = useState(false);
+  const [generatingOutline, setGeneratingOutline] = useState(false);
+  const [generatedOutline, setGeneratedOutline] = useState('');
+  const [writerStep, setWriterStep] = useState<1 | 2 | 3>(1);
+  const [selectedBrandId, setSelectedBrandId] = useState<string>('');
+  const [userInstruction, setUserInstruction] = useState('');
+  const [outlinePreviewMode, setOutlinePreviewMode] = useState(false);
+  const [draftPreviewMode, setDraftPreviewMode] = useState(false);
+  const [skillLibraryOpen, setSkillLibraryOpen] = useState(false);
+
+  const handleGenerateTitleFromKeywords = async () => {
+    if (!compulsoryKeywords.trim()) {
+      showToast('Enter compulsory keywords first to generate a title', 'error');
+      return;
+    }
+    setGeneratingTitle(true);
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('sevencore_token') : '';
+      const res = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/api/pipeline/generate-title`,
+        { keywords: compulsoryKeywords, writing_tone: writingTone, brand_id: selectedBrandId || undefined, provider: contentProvider },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (res.data?.title) {
+        setTitle(res.data.title);
+        showToast('Title generated from keywords!', 'success');
+      }
+    } catch {
+      showToast('Failed to generate title', 'error');
+    } finally {
+      setGeneratingTitle(false);
+    }
+  };
+
+  const handleSourceDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingDoc(true);
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('sevencore_token') : '';
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/api/pipeline/extract-source-doc`,
+        formData,
+        { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' } }
+      );
+      setSourceDocName(res.data?.filename || file.name);
+      setSourceDocText(res.data?.extracted_text || '');
+      showToast(`Loaded source document: ${file.name}`, 'success');
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Only PDF, DOC, and DOCX files are allowed', 'error');
+    } finally {
+      setUploadingDoc(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleGenerateContentOutline = async () => {
+    const reqTopic = userInstruction.trim() || title.trim() || compulsoryKeywords.trim();
+    if (!reqTopic) {
+      showToast('Enter a User Instruction / Goal, Title, or Keywords first', 'error');
+      return;
+    }
+    setGeneratingOutline(true);
+    try {
+      const res = await apiClient.generatePipelineOutline({
+        request: reqTopic,
+        brand_id: selectedBrandId || undefined,
+        provider: contentProvider,
+        compulsory_keywords: compulsoryKeywords || undefined,
+      });
+      if (res.outline) {
+        setGeneratedOutline(res.outline);
+        setWriterStep(1);
+        showToast('Content outline generated!', 'success');
+      }
+    } catch {
+      showToast('Failed to generate content outline', 'error');
+    } finally {
+      setGeneratingOutline(false);
+    }
+  };
+
+  const saveWriterMeta = (id: string) => {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem(
+      `sevencore_writer_meta_${id}`,
+      JSON.stringify({
+        compulsoryKeywords,
+        aiAction,
+        customAiPrompt,
+        sourceUrl,
+        referenceLinks,
+        authorName,
+        authorDesignation,
+        userInstruction,
+        generatedOutline,
+        writerStep,
+        sourceDocName,
+        sourceDocText,
+        selectedBrandId,
+        writingTone,
+        wordCountTarget,
+      })
+    );
+  };
+
+  const restoreWriterMeta = (id: string) => {
+    if (typeof window === 'undefined') return;
+    const raw = localStorage.getItem(`sevencore_writer_meta_${id}`);
+    if (raw) {
+      try {
+        const meta = JSON.parse(raw);
+        if (typeof meta.compulsoryKeywords === 'string') setCompulsoryKeywords(meta.compulsoryKeywords);
+        if (typeof meta.aiAction === 'string') setAiAction(meta.aiAction);
+        if (typeof meta.customAiPrompt === 'string') setCustomAiPrompt(meta.customAiPrompt);
+        if (typeof meta.sourceUrl === 'string') setSourceUrl(meta.sourceUrl);
+        if (typeof meta.referenceLinks === 'string') setReferenceLinks(meta.referenceLinks);
+        if (typeof meta.authorName === 'string') setAuthorName(meta.authorName);
+        if (typeof meta.authorDesignation === 'string') setAuthorDesignation(meta.authorDesignation);
+        if (typeof meta.userInstruction === 'string') setUserInstruction(meta.userInstruction);
+        if (typeof meta.generatedOutline === 'string') setGeneratedOutline(meta.generatedOutline);
+        if (meta.writerStep === 1 || meta.writerStep === 2 || meta.writerStep === 3) setWriterStep(meta.writerStep);
+        if (typeof meta.sourceDocName === 'string') setSourceDocName(meta.sourceDocName);
+        if (typeof meta.sourceDocText === 'string') setSourceDocText(meta.sourceDocText);
+        if (typeof meta.selectedBrandId === 'string') setSelectedBrandId(meta.selectedBrandId);
+        if (typeof meta.writingTone === 'string') setWritingTone(meta.writingTone);
+        if (typeof meta.wordCountTarget === 'number') setWordCountTarget(meta.wordCountTarget);
+      } catch {}
+    }
+  };
+
+  const loadSavedHistory = async () => {
+    try {
+      const list = await apiClient.getContentList();
+      const blogsOnly = list.filter((item) => {
+        const p = (item.platform || '').toLowerCase();
+        return item.content_type !== 'social' && ['blog', 'article', 'web', ''].includes(p);
+      });
+      setSavedArticles(blogsOnly);
+      return blogsOnly;
+    } catch {
+      return [];
+    }
+  };
+
+  useEffect(() => {
+    loadSavedHistory().then((list) => {
+      if (!contentIdParam && typeof window !== 'undefined') {
+        const lastId = localStorage.getItem('sevencore_last_writer_id');
+        if (lastId) {
+          const found = list.find((item) => item.id === lastId);
+          if (found) {
+            setContentId(found.id);
+            setTitle(found.title || '');
+            setBody(found.body || '');
+            restoreWriterMeta(found.id);
+          }
+        }
+      }
+    });
+  }, []);
 
   const [outline, setOutline] = useState<ContentOutline | null>(null);
   const [contentId, setContentId] = useState<string | null>(contentIdParam);
@@ -94,27 +269,36 @@ function BlogWriterContent() {
     loadInitial();
   }, [outlineIdParam, contentIdParam]);
 
-  // 1. Generate Base Draft
+  // 1. Generate Human Draft (20-Skill Engine)
   const handleGenerateBaseDraft = async () => {
     setGeneratingDraft(true);
     try {
-      const generated = await apiClient.generateBlog({
-        outline_id: outline?.id || undefined,
-        topic_title: title || 'Comprehensive Industry Guide',
-        desired_word_count: wordCountTarget,
-        writing_tone: writingTone,
-        brand_id: activeBrand?.id,
-        collection_id: activeCollection?.id,
-        compulsory_keywords: compulsoryKeywords || undefined,
+      const reqTitle = title.trim() || compulsoryKeywords.trim() || 'Comprehensive Industry Guide';
+      const res = await apiClient.generatePipelineDraft({
+        request: reqTitle,
+        outline: generatedOutline || body || `Write a structured ${wordCountTarget}-word draft on: ${reqTitle}`,
+        brand_id: selectedBrandId || undefined,
         provider: contentProvider,
+        compulsory_keywords: compulsoryKeywords || undefined,
+        project_context: {
+          word_count: wordCountTarget,
+          writing_tone: writingTone,
+          compulsory_keywords: compulsoryKeywords || undefined,
+          source_url: sourceUrl.trim() || undefined,
+          source_doc_text: sourceDocText.trim() || undefined,
+          reference_links: referenceLinks.trim() || undefined,
+          author_name: authorName.trim() || undefined,
+          author_credential: authorDesignation.trim() || undefined,
+        },
       });
-      setContentId(generated.id);
-      setTitle(generated.title);
-      setBody(generated.body);
-      setContentFormat('draft');
-      showToast(`Base draft generated (${generated.word_count} words)`, 'success');
+      if (res.draft) {
+        setBody(res.draft);
+        setContentFormat('draft');
+        setWriterStep(2);
+        showToast(`Human Draft generated (${res.word_count} words) via 20-Skill Engine!`, 'success');
+      }
     } catch (err: any) {
-      showToast(err.response?.data?.detail || 'Base draft generation failed', 'error');
+      showToast(err.response?.data?.detail || 'Human draft generation failed', 'error');
     } finally {
       setGeneratingDraft(false);
     }
@@ -139,15 +323,19 @@ function BlogWriterContent() {
           word_count: wordCountTarget,
           primary_keyword: title || 'Industry Strategy',
           compulsory_keywords: compulsoryKeywords || undefined,
-          author_name: 'Ashok Rathod',
-          author_credential: 'Senior Software Architect & Content Intelligence Engineer',
+          source_url: sourceUrl.trim() || undefined,
+          source_doc_text: sourceDocText.trim() || undefined,
+          reference_links: referenceLinks.trim() || undefined,
+          author_name: authorName.trim() || 'Ashok Rathod',
+          author_credential: authorDesignation.trim() || 'Senior Software Architect & Content Intelligence Engineer',
         },
-        brand_id: activeBrand?.id,
+        brand_id: selectedBrandId || undefined,
       });
 
       if (res.final_content) {
         setBody(res.final_content);
         setContentFormat('blog');
+        setWriterStep(3);
         const words = res.final_content.split(/\s+/).length;
         showToast(`Full Blog Post Generated (${words} words) using all skills!`, 'success');
         
@@ -180,15 +368,19 @@ function BlogWriterContent() {
           word_count: Math.max(wordCountTarget, 1800),
           primary_keyword: title || 'Strategic Architecture',
           compulsory_keywords: compulsoryKeywords || undefined,
-          author_name: 'Ashok Rathod',
-          author_credential: 'Senior Software Architect & Content Intelligence Engineer',
+          source_url: sourceUrl.trim() || undefined,
+          source_doc_text: sourceDocText.trim() || undefined,
+          reference_links: referenceLinks.trim() || undefined,
+          author_name: authorName.trim() || 'Ashok Rathod',
+          author_credential: authorDesignation.trim() || 'Senior Software Architect & Content Intelligence Engineer',
         },
-        brand_id: activeBrand?.id,
+        brand_id: selectedBrandId || undefined,
       });
 
       if (res.final_content) {
         setBody(res.final_content);
         setContentFormat('article');
+        setWriterStep(3);
         const words = res.final_content.split(/\s+/).length;
         showToast(`In-Depth Article Generated (${words} words) with citations & empirical depth!`, 'success');
 
@@ -411,6 +603,11 @@ function BlogWriterContent() {
         });
         setContentId(created.id);
         await apiClient.updateContent(created.id, { title, body });
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('sevencore_last_writer_id', created.id);
+          saveWriterMeta(created.id);
+        }
+        await loadSavedHistory();
         showToast('Article saved to content library', 'success');
       } catch (err: any) {
         showToast('Failed to save article', 'error');
@@ -422,6 +619,11 @@ function BlogWriterContent() {
     setSaving(true);
     try {
       await apiClient.updateContent(contentId, { title, body });
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('sevencore_last_writer_id', contentId);
+        saveWriterMeta(contentId);
+      }
+      await loadSavedHistory();
       showToast('Article saved (new version created)', 'success');
     } catch (err: any) {
       showToast('Failed to save article', 'error');
@@ -528,9 +730,135 @@ function BlogWriterContent() {
             </>
           )}
 
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setHistoryOpen((prev) => !prev);
+                loadSavedHistory();
+              }}
+              className="btn-secondary"
+              style={{ fontSize: '0.8rem', padding: '8px 12px' }}
+            >
+              <History size={14} />
+              <span>History ({savedArticles.length})</span>
+            </button>
+
+            {historyOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: '110%',
+                  width: 320,
+                  maxHeight: 360,
+                  overflowY: 'auto',
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 12,
+                  boxShadow: '0 12px 30px rgba(0,0,0,0.12)',
+                  zIndex: 50,
+                  padding: 10,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 6px 8px', borderBottom: '1px solid #f1f5f9' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>Saved Articles</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContentId(null);
+                      setTitle('');
+                      setBody('');
+                      setCompulsoryKeywords('');
+                      setAiAction('human_tone');
+                      setCustomAiPrompt('');
+                      setSourceUrl('');
+                      setReferenceLinks('');
+                      setAuthorName('');
+                      setAuthorDesignation('');
+                      setUserInstruction('');
+                      setGeneratedOutline('');
+                      setSourceDocName('');
+                      setSourceDocText('');
+                      setWriterStep(1);
+                      if (typeof window !== 'undefined') {
+                        localStorage.removeItem('sevencore_last_writer_id');
+                      }
+                      setHistoryOpen(false);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: '0.74rem',
+                      fontWeight: 600,
+                      color: '#e11d48',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={13} />
+                    <span>New Article</span>
+                  </button>
+                </div>
+
+                {savedArticles.length === 0 ? (
+                  <div style={{ padding: '18px 8px', textAlign: 'center', fontSize: '0.8rem', color: '#64748b' }}>
+                    No saved articles yet.
+                  </div>
+                ) : (
+                  savedArticles.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setContentId(item.id);
+                        setTitle(item.title || '');
+                        setBody(item.body || '');
+                        restoreWriterMeta(item.id);
+                        if (typeof window !== 'undefined') {
+                          localStorage.setItem('sevencore_last_writer_id', item.id);
+                        }
+                        setHistoryOpen(false);
+                      }}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '8px 10px',
+                        marginTop: 4,
+                        borderRadius: 8,
+                        border: 'none',
+                        background: item.id === contentId ? '#fff1f2' : 'transparent',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {item.title || 'Untitled Article'}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: 2 }}>
+                        {item.word_count || 0} words • {item.status}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
           <button onClick={copyToClipboard} className="btn-secondary" style={{ fontSize: '0.8rem', padding: '8px 12px' }}>
             {copied ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSkillLibraryOpen(true)}
+            className="btn-secondary"
+            style={{ fontSize: '0.8rem', padding: '8px 12px' }}
+          >
+            <BookOpen size={14} />
+            <span>20-Skill Library</span>
           </button>
 
           <button onClick={handleSave} disabled={saving} className="btn-primary">
@@ -757,6 +1085,21 @@ function BlogWriterContent() {
       <div className={styles.mainLayout}>
         {/* Left Column: AI Precision Toolbox, Human Tone Auditor & Outline */}
         <div className={styles.leftColumn}>
+          {/* 1. User Instruction / Goal */}
+          <div style={{ background: 'white', borderRadius: 12, border: '1px solid #e2e8f0', padding: 16, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <Sparkles size={15} color="#e11d48" />
+              <h3 style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a' }}>User Instruction / Goal</h3>
+            </div>
+            <textarea
+              rows={3}
+              placeholder="e.g. Write an in-depth guide on Personal Loan interest rates in Ahmedabad..."
+              value={userInstruction}
+              onChange={(e) => setUserInstruction(e.target.value)}
+              style={{ width: '100%', fontSize: '0.8rem', resize: 'vertical' }}
+            />
+          </div>
+
           {/* Compulsory Keywords Card */}
           <div style={{ background: 'white', borderRadius: 12, border: '1px solid #e2e8f0', padding: 18, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -822,6 +1165,185 @@ function BlogWriterContent() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Reference Collection, Source Link, Reference Links & Author Details */}
+          <div style={{ background: 'white', borderRadius: 12, border: '1px solid #e2e8f0', padding: 16, boxShadow: '0 1px 3px rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Blog / Article Title</span>
+                <button
+                  type="button"
+                  onClick={handleGenerateTitleFromKeywords}
+                  disabled={generatingTitle}
+                  className="btn-secondary"
+                  style={{ padding: '3px 8px', fontSize: '0.72rem', color: '#e11d48', borderColor: '#fecdd3', background: '#fff1f2' }}
+                >
+                  <Sparkles size={12} />
+                  <span>{generatingTitle ? 'Generating...' : 'Generate Title'}</span>
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="Enter title or click Generate Title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                style={{ width: '100%', fontSize: '0.8rem' }}
+              />
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Award size={14} color="#e11d48" />
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Brand Voice</span>
+              </div>
+              <select
+                value={selectedBrandId}
+                onChange={(e) => setSelectedBrandId(e.target.value)}
+                style={{ width: '100%', fontSize: '0.78rem' }}
+              >
+                <option value="">Generalized Content (No Brand Lock — 20-Skill Engine)</option>
+                {brands.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} — {b.brand_voice}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <PenTool size={14} color="#e11d48" />
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Writing Tone</span>
+              </div>
+              <select
+                value={writingTone}
+                onChange={(e) => setWritingTone(e.target.value)}
+                style={{ width: '100%', fontSize: '0.78rem' }}
+              >
+                <option value="Thought leadership">Thought leadership</option>
+                <option value="Conversational">Conversational</option>
+                <option value="Professional">Professional</option>
+                <option value="Educational">Educational</option>
+                <option value="Persuasive">Persuasive</option>
+              </select>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Upload size={14} color="#e11d48" />
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Source Document (PDF / DOC only)</span>
+              </div>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: '1px dashed #cbd5e1',
+                  background: '#f8fafc',
+                  fontSize: '0.76rem',
+                  fontWeight: 600,
+                  color: '#475569',
+                  cursor: uploadingDoc ? 'wait' : 'pointer',
+                }}
+              >
+                <Upload size={13} color="#e11d48" />
+                <span>{uploadingDoc ? 'Extracting...' : sourceDocName ? `Loaded: ${sourceDocName}` : 'Upload .pdf, .doc, or .docx'}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx"
+                  onChange={handleSourceDocUpload}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <BookOpen size={14} color="#e11d48" />
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Reference Document / Collection</span>
+              </div>
+              <select
+                value={activeCollection?.id || ''}
+                onChange={(e) => {
+                  const found = collections.find((c) => c.id === e.target.value) || null;
+                  setActiveCollection(found);
+                }}
+                style={{ width: '100%', fontSize: '0.78rem' }}
+              >
+                <option value="">All Reference Collections</option>
+                {collections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <ExternalLink size={14} color="#e11d48" />
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Source Link (Structure URL)</span>
+              </div>
+              <input
+                type="url"
+                placeholder="https://example.com/reference-blog-structure"
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                style={{ width: '100%', fontSize: '0.78rem' }}
+              />
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <BookOpen size={14} color="#e11d48" />
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Reference Links</span>
+              </div>
+              <textarea
+                rows={2}
+                placeholder="Paste reference URLs (one per line)"
+                value={referenceLinks}
+                onChange={(e) => setReferenceLinks(e.target.value)}
+                style={{ width: '100%', fontSize: '0.78rem', resize: 'vertical' }}
+              />
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Award size={14} color="#e11d48" />
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>Author Details</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <input
+                  type="text"
+                  placeholder="Author Name (e.g. Kanan Shah)"
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  style={{ width: '100%', fontSize: '0.78rem' }}
+                />
+                <input
+                  type="text"
+                  placeholder="Designation (e.g. Senior Content Strategist)"
+                  value={authorDesignation}
+                  onChange={(e) => setAuthorDesignation(e.target.value)}
+                  style={{ width: '100%', fontSize: '0.78rem' }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGenerateContentOutline}
+              disabled={generatingOutline}
+              className="btn-primary"
+              style={{ width: '100%', justifyContent: 'center', background: '#18181b', borderColor: '#18181b', fontSize: '0.82rem' }}
+            >
+              <ListOrdered size={14} />
+              <span>{generatingOutline ? 'Generating Outline...' : 'Generate Content Outline'}</span>
+            </button>
           </div>
 
           {/* AI Precision Editing Toolbox */}
@@ -1125,9 +1647,158 @@ function BlogWriterContent() {
           )}
         </div>
 
-        {/* Right Column: Content Editor & Paste Area */}
+        {/* Right Column: 3-Step Workflow + Content Editor */}
         <div className={styles.rightColumn}>
-          {/* Article / Blog Title */}
+          {/* Interactive 3-Step Stepper (Autonomous Pipeline Style) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
+            {[
+              { num: 1 as const, label: '1. Content Outline', sub: 'Keywords & Structure' },
+              { num: 2 as const, label: '2. Human Draft', sub: '20-Skill Human Writer' },
+              { num: 3 as const, label: '3. Final Blog / Article', sub: 'Polish, Humanize & Audit' },
+            ].map((s) => {
+              const active = writerStep === s.num;
+              const done = writerStep > s.num;
+              return (
+                <button
+                  key={s.num}
+                  type="button"
+                  onClick={() => setWriterStep(s.num)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: active ? '1px solid #e11d48' : '1px solid #e2e8f0',
+                    background: active ? '#18181b' : done ? '#ecfdf5' : '#f8fafc',
+                    color: active ? '#ffffff' : '#0f172a',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{s.label}</div>
+                  <div style={{ fontSize: '0.7rem', opacity: active ? 0.8 : 0.65 }}>{s.sub}</div>
+                </button>
+              );
+            })}
+          </div>
+          {writerStep === 1 && (
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <ListOrdered size={16} color="#e11d48" />
+                  1. Content Outline &amp; Structural Plan
+                </span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={handleGenerateContentOutline}
+                    disabled={generatingOutline}
+                    className="btn-secondary"
+                    style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                  >
+                    <RefreshCw size={12} className={generatingOutline ? 'spin' : ''} />
+                    <span>{generatingOutline ? 'Generating...' : generatedOutline ? 'Regenerate Outline' : 'Generate Outline'}</span>
+                  </button>
+                  {generatedOutline && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(generatedOutline);
+                          showToast('Outline copied!', 'success');
+                        }}
+                        className="btn-secondary"
+                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                      >
+                        <Copy size={12} />
+                        <span>Copy Outline</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOutlinePreviewMode((p) => !p)}
+                        className="btn-secondary"
+                        style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                      >
+                        <span>{outlinePreviewMode ? 'Edit' : 'Preview'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleGenerateBaseDraft}
+                        disabled={generatingDraft}
+                        className="btn-primary"
+                        style={{ padding: '4px 12px', fontSize: '0.75rem', background: '#18181b', borderColor: '#18181b' }}
+                      >
+                        <span>{generatingDraft ? 'Drafting...' : 'Next: Generate Draft →'}</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              {generatedOutline ? (
+                outlinePreviewMode ? (
+                  <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '16px 20px', fontSize: '0.86rem', color: '#1e293b', lineHeight: 1.65, maxHeight: 480, overflowY: 'auto' }}>
+                    <ReactMarkdown>{generatedOutline}</ReactMarkdown>
+                  </div>
+                ) : (
+                  <textarea
+                    rows={10}
+                    value={generatedOutline}
+                    onChange={(e) => setGeneratedOutline(e.target.value)}
+                    style={{ width: '100%', fontSize: '0.8rem', fontFamily: 'ui-monospace, monospace', borderRadius: 8, border: '1px solid #cbd5e1', padding: 10 }}
+                  />
+                )
+              ) : (
+                <div style={{ fontSize: '0.8rem', color: '#64748b', padding: '12px 0' }}>
+                  Click <strong>Generate Outline</strong> to create a structured plan from your Goal, Keywords, and Source Document.
+                </div>
+              )}
+            </div>
+          )}
+
+          {writerStep > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setWriterStep(writerStep === 3 ? 2 : 1)}
+                className="btn-secondary"
+                style={{ padding: '5px 12px', fontSize: '0.78rem' }}
+              >
+                ← Back to {writerStep === 3 ? 'Human Draft' : 'Content Outline'}
+              </button>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setDraftPreviewMode((p) => !p)}
+                  className="btn-secondary"
+                  style={{ padding: '5px 12px', fontSize: '0.78rem' }}
+                >
+                  <span>{draftPreviewMode ? 'Edit' : 'Preview'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={copyToClipboard}
+                  className="btn-secondary"
+                  style={{ padding: '5px 12px', fontSize: '0.78rem' }}
+                >
+                  <Copy size={13} />
+                  <span>Copy Content</span>
+                </button>
+                {writerStep === 2 && (
+                  <button
+                    type="button"
+                    onClick={handleGenerateBlogFromDraft}
+                    disabled={generatingBlog}
+                    className="btn-primary"
+                    style={{ padding: '5px 12px', fontSize: '0.78rem', background: '#18181b', borderColor: '#18181b' }}
+                  >
+                    <span>{generatingBlog ? 'Generating...' : 'Next: Final Blog →'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {writerStep > 1 && (
+            <>
+              {/* Article / Blog Title */}
           <input
             style={{
               fontSize: '1.6rem',
@@ -1230,6 +1901,11 @@ function BlogWriterContent() {
           )}
 
           {/* Main Body Textarea with Direct Paste & Selection Listener */}
+          {draftPreviewMode ? (
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '20px 24px', fontSize: '0.92rem', color: '#1e293b', lineHeight: 1.7, minHeight: 420 }}>
+              <ReactMarkdown>{body}</ReactMarkdown>
+            </div>
+          ) : (
           <textarea
             style={{
               width: '100%',
@@ -1260,6 +1936,7 @@ Once your draft is ready, click 'Generate Blog' or 'Generate Article' in the too
               }
             }}
           />
+          )}
 
           {/* Editor Stats & Quality Verification Footer */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 16, borderTop: '1px solid #f1f5f9', marginTop: 16, fontSize: '0.82rem', color: '#64748b', flexWrap: 'wrap', gap: 12 }}>
@@ -1286,8 +1963,66 @@ Once your draft is ready, click 'Generate Blog' or 'Generate Article' in the too
               </div>
             </div>
           </div>
+
+          <ContentQualityMeter text={body} />
+            </>
+          )}
         </div>
       </div>
+
+      {skillLibraryOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999,
+            padding: 16,
+          }}
+          onClick={() => setSkillLibraryOpen(false)}
+        >
+          <div
+            style={{ width: '100%', maxWidth: 680, maxHeight: '85vh', overflowY: 'auto', background: '#fff', borderRadius: 16, padding: 24, boxShadow: '0 20px 40px rgba(0,0,0,0.18)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>Complete Content Platform Skill Library (20 Modular Skills)</h2>
+              <button type="button" onClick={() => setSkillLibraryOpen(false)} style={{ background: 'none', border: 'none', fontSize: '1.2rem', cursor: 'pointer', color: '#64748b' }}>×</button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10, fontSize: '0.8rem' }}>
+              {[
+                'Pipeline Orchestrator (orchestrator)',
+                'Multi-Platform Keyword Research (keyword_research)',
+                'SERP Gap Research Engine (serp_gap)',
+                'Content Brief & Outline Generator (brief)',
+                'Topic Cluster & Editorial Calendar (topic_cluster)',
+                'Brand Voice Profiler (brand_voice)',
+                'Author & E-E-A-T Credibility Builder (eeat)',
+                'Human-Tone Writer (draft)',
+                'Live URL Audit & AEO Rewriter (rewrite_url)',
+                'Format Playbooks (format_playbook)',
+                'Fact Check & Citation Verifier (fact_check)',
+                'Editor & QA Naturalness Scorer (qa)',
+                'SEO & JSON-LD Schema Generator (seo_schema)',
+                'Headline & Meta Lab (headline_lab)',
+                'Originality & Plagiarism Checker (originality)',
+                'Content Refresh & Decay Audit (refresh_audit)',
+                'Internal Linking Mapper (internal_links)',
+                'Content Multi-Platform Repurposer (repurpose)',
+                'Multilingual & Cultural Localization (localization)',
+                'Anti-Plagiarism & Humanization Paraphraser (paraphrase)',
+              ].map((s) => (
+                <div key={s} style={{ padding: '8px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, fontWeight: 600, color: '#334155' }}>
+                  {s}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

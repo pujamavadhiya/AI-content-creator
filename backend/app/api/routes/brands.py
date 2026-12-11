@@ -48,7 +48,7 @@ async def update_brand(
 @router.delete("/{brand_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_brand(
     brand_id: str,
-    current_user: User = Depends(require_role(["super_admin", "admin"])),
+    current_user: User = Depends(require_role(["super_admin", "admin", "editor"])),
     db: AsyncSession = Depends(get_db)
 ):
     await BrandService.delete_brand(brand_id, current_user.organization_id, db)

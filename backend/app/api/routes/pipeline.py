@@ -1,5 +1,7 @@
+import os
+import io
 from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -180,6 +182,66 @@ async def execute_single_skill_step(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Step execution error: {str(e)}"
         )
+
+class GenerateTitleRequest(BaseModel):
+    keywords: str
+    writing_tone: Optional[str] = "Thought leadership"
+    brand_id: Optional[str] = None
+    provider: Optional[str] = None
+
+
+@router.post("/generate-title")
+async def generate_blog_title(
+    body: GenerateTitleRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.ai.providers.factory import get_ai_provider
+    ai_provider = await get_ai_provider(
+        provider_slug=body.provider,
+        org_id=current_user.organization_id if current_user else None,
+        db=db,
+    )
+    prompt = (
+        f"Generate ONE compelling, natural, SEO-friendly blog/article title based on these keywords:\n"
+        f"{body.keywords}\n"
+        f"Tone: {body.writing_tone}\n"
+        f"Return ONLY the title text without quotes or markdown."
+    )
+    title = await ai_provider.generate_text(prompt)
+    return {"title": (title or "").strip().strip('"').strip("'")}
+
+
+@router.post("/extract-source-doc")
+async def extract_writer_source_doc(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    """Accepts ONLY PDF, DOC, or DOCX files for Blog & Article Writer source structure."""
+    filename = file.filename or "document"
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in (".pdf", ".doc", ".docx"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only .pdf, .doc, and .docx files are allowed as source documents.",
+        )
+
+    content_bytes = await file.read()
+    extracted = ""
+    try:
+        if ext == ".pdf":
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(content_bytes))
+            extracted = "\n".join(page.extract_text() or "" for page in reader.pages[:20])
+        elif ext in (".docx", ".doc"):
+            from docx import Document
+            doc = Document(io.BytesIO(content_bytes))
+            extracted = "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to read document: {str(e)}")
+
+    return {"filename": filename, "extracted_text": extracted.strip()[:8000]}
+
 
 @router.post("/generate-outline")
 async def generate_pipeline_outline(

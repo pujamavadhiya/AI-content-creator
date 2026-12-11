@@ -29,6 +29,7 @@ class SocialGenerateRequest(BaseModel):
     slides_count: Optional[int] = 7  # for instagram carousel
     tweets_count: Optional[int] = 8  # for twitter thread
     provider: Optional[str] = None
+    social_client_id: Optional[str] = None
 
 class MultiPlatformGenerateRequest(BaseModel):
     brand_id: Optional[str] = None
@@ -37,6 +38,7 @@ class MultiPlatformGenerateRequest(BaseModel):
     topic_title: str
     platforms: List[str] = ["blog", "linkedin", "instagram", "facebook", "twitter"]
     provider: Optional[str] = None
+    social_client_id: Optional[str] = None
 
 class RewriteRequest(BaseModel):
     content_id: Optional[str] = None

@@ -4,29 +4,108 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Sparkles, PenTool, Share2, BookOpen, KeyRound,
-  ArrowRight, FileText, CheckCircle2, TrendingUp, Cpu
+  ArrowRight, CheckCircle2, Circle, Calendar,
+  Wand2, Compass, FileText
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { apiClient } from '@/lib/api';
-import { AnalyticsSummary, GeneratedContent } from '@/types';
+import { AnalyticsSummary } from '@/types';
+import styles from './Dashboard.module.scss';
+
+type WorkflowCategory = 'All' | 'Intelligence' | 'Creation' | 'Publishing';
+
+interface WorkflowCard {
+  id: string;
+  title: string;
+  description: string;
+  href: string;
+  cta: string;
+  category: Exclude<WorkflowCategory, 'All'>;
+  icon: React.ElementType;
+  iconBg: string;
+  iconColor: string;
+}
+
+const WORKFLOWS: WorkflowCard[] = [
+  {
+    id: 'writer',
+    title: 'Blog & Article Writer',
+    description: 'Produce comprehensive articles (500-3000w) grounded in your reference documents with inline AI editing tools.',
+    href: '/writer',
+    cta: 'Open Writer Studio',
+    category: 'Creation',
+    icon: PenTool,
+    iconBg: '#eef2ff',
+    iconColor: '#6366f1',
+  },
+  {
+    id: 'social',
+    title: 'Multi-Platform Social Studio',
+    description: 'Turn one topic into native LinkedIn thought leadership, 7-slide Instagram carousels, and 8-post Twitter/X threads.',
+    href: '/social',
+    cta: 'Open Social Studio',
+    category: 'Creation',
+    icon: Share2,
+    iconBg: '#ecfdf5',
+    iconColor: '#10b981',
+  },
+  {
+    id: 'keywords',
+    title: '10-Category Keyword Engine',
+    description: 'Discover primary, semantic, long-tail, and question-based keywords mapped directly from reference insights.',
+    href: '/keywords',
+    cta: 'Explore Keywords',
+    category: 'Intelligence',
+    icon: KeyRound,
+    iconBg: '#fffbeb',
+    iconColor: '#f59e0b',
+  },
+  {
+    id: 'pipeline',
+    title: 'Autonomous 10-Step Pipeline',
+    description: 'Run end-to-end research, keyword clustering, outlining, and multi-format content generation automatically.',
+    href: '/pipeline',
+    cta: 'Launch Pipeline',
+    category: 'Creation',
+    icon: Wand2,
+    iconBg: '#f3e8ff',
+    iconColor: '#9333ea',
+  },
+  {
+    id: 'topics',
+    title: 'Topic & Angle Generator',
+    description: 'Generate high-intent content angles and viral hooks backed by real-time trend and RAG intelligence.',
+    href: '/topics',
+    cta: 'Generate Topics',
+    category: 'Intelligence',
+    icon: Compass,
+    iconBg: '#e0f2fe',
+    iconColor: '#0284c7',
+  },
+  {
+    id: 'calendar',
+    title: 'Content Calendar & Library',
+    description: 'Schedule approved articles and social campaigns, and manage all generated assets in one place.',
+    href: '/calendar',
+    cta: 'Open Calendar',
+    category: 'Publishing',
+    icon: Calendar,
+    iconBg: '#fce7f3',
+    iconColor: '#db2777',
+  },
+];
 
 export default function DashboardPage() {
-  const { activeBrand, showToast } = useApp();
+  const { activeBrand } = useApp();
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
-  const [recentContent, setRecentContent] = useState<GeneratedContent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [activeCategory, setActiveCategory] = useState<WorkflowCategory>('All');
 
   useEffect(() => {
     async function loadData() {
       try {
-        const [sum, contents] = await Promise.all([
-          apiClient.getAnalyticsSummary(),
-          apiClient.getContentList()
-        ]);
+        const sum = await apiClient.getAnalyticsSummary();
         setAnalytics(sum);
-        setRecentContent(contents.slice(0, 5));
-      } catch (e) {
-        // Fallback default metrics for initial empty database
+      } catch {
         setAnalytics({
           total_references: 0,
           total_collections: 0,
@@ -39,181 +118,200 @@ export default function DashboardPage() {
           total_input_tokens: 0,
           total_output_tokens: 0,
           platform_breakdown: [],
-          recent_activities: []
+          recent_activities: [],
         });
-      } finally {
-        setLoading(false);
       }
     }
     loadData();
   }, []);
 
+  const steps = [
+    { label: 'Create Brand Profile', href: '/brands', done: Boolean(activeBrand) },
+    { label: 'Ingest References', href: '/references', done: (analytics?.total_references || 0) > 0 },
+    { label: 'Research Keywords & Topics', href: '/keywords', done: (analytics?.total_keywords || 0) > 0 || (analytics?.total_topics || 0) > 0 },
+    { label: 'Generate Content', href: '/writer', done: (analytics?.total_blogs || 0) + (analytics?.total_social_posts || 0) > 0 },
+  ];
+  const completedSteps = steps.filter((s) => s.done).length;
+
+  const filteredWorkflows =
+    activeCategory === 'All'
+      ? WORKFLOWS
+      : WORKFLOWS.filter((w) => w.category === activeCategory);
+
   return (
-    <div>
-      {/* Welcome & Active Context Banner */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)',
-        borderRadius: 16,
-        padding: '36px 40px',
-        color: 'white',
-        marginBottom: 32,
-        boxShadow: '0 10px 25px -5px rgba(49, 46, 129, 0.3)',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center'
-      }}>
-        <div style={{ maxWidth: 680 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.1)', padding: '4px 12px', borderRadius: 9999, fontSize: '0.8rem', fontWeight: 600, marginBottom: 16 }}>
-            <Sparkles size={14} color="#a5b4fc" />
+    <div className={styles.dashboard}>
+      {/* Hero Banner */}
+      <section className={styles.hero}>
+        <div className={styles.heroContent}>
+          <div className={styles.heroBadge}>
+            <Sparkles size={14} color="#e11d48" />
             <span>AI Content Intelligence Platform</span>
           </div>
-          <h1 style={{ fontSize: '2rem', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: 10 }}>
-            {activeBrand ? `Welcome back to ${activeBrand.name}` : 'Welcome to Sevencore AI'}
+          <h1 className={styles.heroTitle}>
+            {activeBrand ? (
+              <>
+                {activeBrand.name}. <span style={{ color: '#e11d48' }}>Built to convert.</span>
+              </>
+            ) : (
+              <>
+                Real knowledge. Real content.{' '}
+                <span style={{ color: '#e11d48' }}>Zero hallucinations.</span>
+              </>
+            )}
           </h1>
-          <p style={{ color: '#c7d2fe', fontSize: '1rem', lineHeight: 1.6 }}>
-            Ground your marketing in verified reference knowledge. Create SEO-optimized blogs, high-converting LinkedIn posts, and multi-platform content campaigns with zero hallucinations.
+          <p className={styles.heroSubtitle}>
+            Ground your marketing in verified reference knowledge. Create SEO-optimized blogs,
+            high-converting LinkedIn posts, and multi-platform content campaigns.
           </p>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Link href="/research" className="btn-primary" style={{ padding: '12px 24px', fontSize: '0.95rem' }}>
-            <Sparkles size={18} />
+        <div className={styles.heroActions}>
+          <Link
+            href="/pipeline"
+            className="btn-primary"
+            style={{
+              padding: '12px 24px',
+              fontSize: '0.92rem',
+              background: '#18181b',
+              color: '#ffffff',
+              border: '1px solid #18181b',
+            }}
+          >
+            <Sparkles size={17} />
             <span>Start 10-Step Workflow</span>
           </Link>
-          <Link href="/references" className="btn-secondary" style={{ padding: '10px 20px', background: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.2)' }}>
+          <Link
+            href="/references"
+            className="btn-secondary"
+            style={{
+              padding: '10px 20px',
+              background: '#ffffff',
+              color: '#0f172a',
+              border: '1px solid #cbd5e1',
+            }}
+          >
             <BookOpen size={16} />
             <span>Ingest References</span>
           </Link>
         </div>
-      </div>
+      </section>
 
-      {/* KPI Stats Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20, marginBottom: 32 }}>
-        <div style={{ background: 'white', padding: 22, borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-          <div style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: 8 }}>Reference Documents</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{analytics?.total_references || 0}</div>
-          <div style={{ fontSize: '0.8rem', color: '#10b981', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+      {/* Interactive Setup Checklist */}
+      <section className={styles.onboardingCard}>
+        <div className={styles.onboardingHeader}>
+          <span className={styles.onboardingTitle}>Workspace Readiness Checklist</span>
+          <span className={styles.onboardingProgress}>{completedSteps} of {steps.length} completed</span>
+        </div>
+        <div className={styles.stepsGrid}>
+          {steps.map((step, i) => (
+            <Link
+              key={step.label}
+              href={step.href}
+              className={`${styles.stepItem} ${step.done ? styles.stepDone : ''}`}
+            >
+              {step.done ? (
+                <CheckCircle2 size={17} color="#10b981" />
+              ) : (
+                <Circle size={17} color="#94a3b8" />
+              )}
+              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: '#0f172a' }}>
+                {i + 1}. {step.label}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Interactive KPI Stats Grid */}
+      <section className={styles.statsGrid}>
+        <Link href="/references" className={styles.statCard}>
+          <div className={styles.statTop}>
+            <span className={styles.statLabel}>Reference Documents</span>
+            <BookOpen size={16} color="#10b981" />
+          </div>
+          <div className={styles.statValue}>{analytics?.total_references || 0}</div>
+          <div className={styles.statMeta} style={{ color: '#10b981' }}>
             <CheckCircle2 size={13} />
             <span>Indexed in Qdrant Vector DB</span>
           </div>
-        </div>
+        </Link>
 
-        <div style={{ background: 'white', padding: 22, borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-          <div style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: 8 }}>Generated Articles</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{analytics?.total_blogs || 0}</div>
-          <div style={{ fontSize: '0.8rem', color: '#6366f1', marginTop: 4 }}>500–3000w SEO Posts</div>
-        </div>
-
-        <div style={{ background: 'white', padding: 22, borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-          <div style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: 8 }}>Social Studio Posts</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{analytics?.total_social_posts || 0}</div>
-          <div style={{ fontSize: '0.8rem', color: '#0ea5e9', marginTop: 4 }}>LinkedIn, IG, FB, X Threads</div>
-        </div>
-
-        <div style={{ background: 'white', padding: 22, borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-          <div style={{ color: '#64748b', fontSize: '0.8rem', fontWeight: 600, textTransform: 'uppercase', marginBottom: 8 }}>Scheduled Publishing</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#0f172a' }}>{analytics?.total_calendar_scheduled || 0}</div>
-          <div style={{ fontSize: '0.8rem', color: '#f59e0b', marginTop: 4 }}>Content Calendar Ready</div>
-        </div>
-      </div>
-
-      {/* Quick Launch Cards */}
-      <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0f172a', marginBottom: 16 }}>
-        Quick Creation Workflows
-      </h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20, marginBottom: 36 }}>
-        <Link href="/writer" style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: 24, display: 'flex', flexDirection: 'column', transition: 'all 0.2s', textDecoration: 'none' }}>
-          <div style={{ width: 40, height: 40, borderRadius: 8, background: '#eef2ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366f1', marginBottom: 16 }}>
-            <PenTool size={20} />
+        <Link href="/writer" className={styles.statCard}>
+          <div className={styles.statTop}>
+            <span className={styles.statLabel}>Generated Articles</span>
+            <FileText size={16} color="#6366f1" />
           </div>
-          <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Blog & Article Writer</div>
-          <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5, marginBottom: 16, flex: 1 }}>
-            Produce comprehensive articles (500–3000w) grounded in your reference documents with inline AI editing tools.
-          </p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#6366f1', fontSize: '0.875rem', fontWeight: 600 }}>
-            <span>Open Studio</span>
-            <ArrowRight size={15} />
+          <div className={styles.statValue}>{analytics?.total_blogs || 0}</div>
+          <div className={styles.statMeta} style={{ color: '#6366f1' }}>
+            <span>500-3000w SEO Posts</span>
           </div>
         </Link>
 
-        <Link href="/social" style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: 24, display: 'flex', flexDirection: 'column', transition: 'all 0.2s', textDecoration: 'none' }}>
-          <div style={{ width: 40, height: 40, borderRadius: 8, background: '#f0fdf4', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981', marginBottom: 16 }}>
-            <Share2 size={20} />
+        <Link href="/social" className={styles.statCard}>
+          <div className={styles.statTop}>
+            <span className={styles.statLabel}>Social Studio Posts</span>
+            <Share2 size={16} color="#0ea5e9" />
           </div>
-          <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>Multi-Platform Social Studio</div>
-          <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5, marginBottom: 16, flex: 1 }}>
-            Turn one topic into native LinkedIn thought leadership, 7-slide Instagram carousels, and 8-post Twitter/X threads.
-          </p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#10b981', fontSize: '0.875rem', fontWeight: 600 }}>
-            <span>Generate Posts</span>
-            <ArrowRight size={15} />
+          <div className={styles.statValue}>{analytics?.total_social_posts || 0}</div>
+          <div className={styles.statMeta} style={{ color: '#0ea5e9' }}>
+            <span>LinkedIn, IG, FB, X Threads</span>
           </div>
         </Link>
 
-        <Link href="/keywords" style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: 12, padding: 24, display: 'flex', flexDirection: 'column', transition: 'all 0.2s', textDecoration: 'none' }}>
-          <div style={{ width: 40, height: 40, borderRadius: 8, background: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#d97706', marginBottom: 16 }}>
-            <KeyRound size={20} />
+        <Link href="/calendar" className={styles.statCard}>
+          <div className={styles.statTop}>
+            <span className={styles.statLabel}>Scheduled Publishing</span>
+            <Calendar size={16} color="#f59e0b" />
           </div>
-          <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', marginBottom: 6 }}>10-Category Keyword Engine</div>
-          <p style={{ fontSize: '0.875rem', color: '#64748b', lineHeight: 1.5, marginBottom: 16, flex: 1 }}>
-            Discover primary, semantic, long-tail, and question-based keywords mapped directly from reference insights.
-          </p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#d97706', fontSize: '0.875rem', fontWeight: 600 }}>
-            <span>Explore Keywords</span>
-            <ArrowRight size={15} />
+          <div className={styles.statValue}>{analytics?.total_calendar_scheduled || 0}</div>
+          <div className={styles.statMeta} style={{ color: '#f59e0b' }}>
+            <span>Content Calendar Ready</span>
           </div>
         </Link>
-      </div>
+      </section>
 
-      {/* Recent Generated Content Table */}
-      <div style={{ background: 'white', borderRadius: 12, border: '1px solid #e2e8f0', padding: 24, boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <h2 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#0f172a' }}>Recent Generated Content</h2>
-          <Link href="/library" style={{ fontSize: '0.85rem', color: '#6366f1', fontWeight: 600 }}>View All in Library →</Link>
+      {/* Filterable Quick Creation Workflows */}
+      <section>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionTitle}>Quick Creation Workflows</h2>
+          <div className={styles.filterTabs}>
+            {(['All', 'Intelligence', 'Creation', 'Publishing'] as WorkflowCategory[]).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCategory(cat)}
+                className={`${styles.filterTab} ${activeCategory === cat ? styles.activeTab : ''}`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {recentContent.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}>
-            <FileText size={40} style={{ margin: '0 auto 12px', opacity: 0.5 }} />
-            <p style={{ fontSize: '0.95rem', fontWeight: 500 }}>No content generated yet.</p>
-            <p style={{ fontSize: '0.85rem', marginTop: 4 }}>Start by creating your first article or social post using the buttons above.</p>
-          </div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                <th style={{ padding: '12px 16px' }}>Title</th>
-                <th style={{ padding: '12px 16px' }}>Platform</th>
-                <th style={{ padding: '12px 16px' }}>Word Count</th>
-                <th style={{ padding: '12px 16px' }}>Status</th>
-                <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentContent.map((c) => (
-                <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9', fontSize: '0.875rem' }}>
-                  <td style={{ padding: '14px 16px', fontWeight: 600, color: '#0f172a' }}>{c.title}</td>
-                  <td style={{ padding: '14px 16px' }}>
-                    <span className="badge badge-primary">{c.platform}</span>
-                  </td>
-                  <td style={{ padding: '14px 16px', color: '#64748b' }}>{c.word_count} words</td>
-                  <td style={{ padding: '14px 16px' }}>
-                    <span className={`badge ${c.status === 'approved' ? 'badge-success' : 'badge-neutral'}`}>
-                      {c.status}
-                    </span>
-                  </td>
-                  <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                    <Link href={`/writer?id=${c.id}`} className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }}>
-                      Edit / Export
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+        <div className={styles.workflowsGrid}>
+          {filteredWorkflows.map((wf) => {
+            const Icon = wf.icon;
+            return (
+              <Link key={wf.id} href={wf.href} className={styles.workflowCard}>
+                <div>
+                  <div
+                    className={styles.workflowIcon}
+                    style={{ background: wf.iconBg, color: wf.iconColor }}
+                  >
+                    <Icon size={20} />
+                  </div>
+                  <h3 className={styles.workflowTitle}>{wf.title}</h3>
+                  <p className={styles.workflowDesc}>{wf.description}</p>
+                </div>
+                <span className={styles.workflowLink}>
+                  <span>{wf.cta}</span>
+                  <ArrowRight size={14} />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
-

@@ -1,16 +1,30 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, BookMarked, Sparkles, Plus } from 'lucide-react';
+import { Building2, BookMarked, Sparkles, Plus, Search } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { CommandPalette } from './CommandPalette';
 import styles from './Topbar.module.scss';
 
 export const Topbar: React.FC = () => {
   const { brands, activeBrand, setActiveBrand, activeCollection } = useApp();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   return (
-    <header className={styles.topbar}>
+    <>
+      <header className={styles.topbar}>
       <div className={styles.leftSection}>
         <div className={styles.brandSelector}>
           <Building2 size={16} color="#6366f1" />
@@ -43,6 +57,37 @@ export const Topbar: React.FC = () => {
       </div>
 
       <div className={styles.rightSection}>
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '6px 12px',
+            borderRadius: 8,
+            border: '1px solid #e2e8f0',
+            background: '#f8fafc',
+            color: '#64748b',
+            fontSize: '0.8rem',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+          }}
+          title="Quick Jump (Ctrl+K)"
+        >
+          <Search size={14} />
+          <span>Quick Jump</span>
+          <kbd style={{
+            fontSize: '0.68rem',
+            padding: '1px 5px',
+            borderRadius: 4,
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            color: '#475569',
+            fontWeight: 600,
+          }}>Ctrl+K</kbd>
+        </button>
+
         <div className={styles.aiStatus}>
           <span className={styles.indicator} />
           <span>Gemini AI Connected</span>
@@ -59,6 +104,8 @@ export const Topbar: React.FC = () => {
         </Link>
       </div>
     </header>
+    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+  </>
   );
 };
 
