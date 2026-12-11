@@ -210,6 +210,42 @@ async def list_social_clients(current_user: User = Depends(get_current_user)):
         "SELECT * FROM social_clients WHERE organization_id = ? ORDER BY created_at DESC",
         (current_user.organization_id,),
     ).fetchall()
+    if not rows:
+        # Auto-seed social clients for newly created User/Admin workspaces
+        templates = conn.execute(
+            """
+            SELECT name, industry, website, geography, tone, restrictions, posting_windows, notes
+            FROM social_clients
+            WHERE id IN (SELECT MIN(id) FROM social_clients GROUP BY name)
+            ORDER BY created_at DESC
+            """
+        ).fetchall()
+        now = datetime.now(timezone.utc).isoformat()
+        for t in templates:
+            conn.execute(
+                """
+                INSERT INTO social_clients (id, organization_id, name, industry, website, geography, tone, restrictions, posting_windows, notes, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    current_user.organization_id,
+                    t["name"],
+                    t["industry"],
+                    t["website"],
+                    t["geography"],
+                    t["tone"],
+                    t["restrictions"],
+                    t["posting_windows"],
+                    t["notes"],
+                    now,
+                ),
+            )
+        conn.commit()
+        rows = conn.execute(
+            "SELECT * FROM social_clients WHERE organization_id = ? ORDER BY created_at DESC",
+            (current_user.organization_id,),
+        ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
