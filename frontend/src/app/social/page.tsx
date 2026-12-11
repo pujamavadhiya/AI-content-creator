@@ -382,8 +382,10 @@ function SocialStudioContent() {
         activeClient={activeClient}
         initialClientId={clientIdParam}
         onSelectClient={(c) => {
+          if (activeClient && c && activeClient.id !== c.id) {
+            setGeneratedContent(null);
+          }
           setActiveClient(c);
-          setGeneratedContent(null);
         }}
         onLoadPost={(p: SocialClientPost) => {
           setTopicTitle(p.topic);
